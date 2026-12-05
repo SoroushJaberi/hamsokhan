@@ -4,10 +4,11 @@
   var CFG = window.HS_CONFIG || {};
   var C = window.HS_CONTENT;
   var PR = window.HS_PRACTICE;
-  var APP_V = CFG.appVersion || '1.0.4';
+  var APP_V = CFG.appVersion || '1.1.0';
   var GUIDE_V = CFG.guideVersion || '';
   var GAS = CFG.mode === 'gas';
   var app = document.getElementById('app');
+  var WR = null;      // the writing stage's screens (writing.js), set up below
 
   /* ------------------------------------------------------------ small helpers */
   function fa(x) { return String(x).replace(/[0-9]/g, function (d) { return '۰۱۲۳۴۵۶۷۸۹'.charAt(+d); }); }
@@ -145,7 +146,9 @@
       if (r && r.ok) return r;
       var code = (r && r.error) || 'generic';
       if (code === 'busy' && tries > 1) return wait(1500).then(function () { return api(action, payload, tries - 1); });
-      throw new ApiError(code);
+      var err = new ApiError(code);
+      if (r && r.detail) err.detail = r.detail;          // e.g. the names or numbers a rewrite left out
+      throw err;
     }, function (e) {
       var code = (e && e.code) || 'network';
       if (code === 'network') setOnline(false);
@@ -211,7 +214,7 @@
   function paintSync() {
     var el = document.getElementById('sync');
     if (!el) return;
-    var n = S.queue.length, cls = 'sync', txt = C.sync.saved;
+    var n = S.queue.length + (WR ? WR.queued() : 0), cls = 'sync', txt = C.sync.saved;
     if (!S.online) { cls += ' off'; txt = C.sync.offline; } else if (S.syncing) { cls += ' wait'; txt = C.sync.sending; } else if (n) { cls += ' wait'; txt = fill(C.sync.queued, { n: fa(n) }); }
     el.className = cls;
     el.innerHTML = '<i></i><span>' + esc(txt) + '</span>';
@@ -284,6 +287,7 @@
     page('<div class="card center stack"><h2>' + esc(C.errors.update) + '</h2><button class="btn primary" data-act="reload">' + esc(C.errors.reload) + '</button></div>', { menu: false });
   }
   function forget() {
+    if (S.token && WR) WR.forget(S.token);
     if (S.token) { store.del('q:' + S.token); store.del('b:' + S.token); store.del('tut:' + S.token); store.del('pr:main:' + S.token); store.del('pr:retry:' + S.token); }
     store.del('token');
     S.token = null; S.st = null; S.batch = null; S.local = {}; S.queue = [];
@@ -377,7 +381,7 @@
     });
   }
   function about(k) {
-    var A = C.about, cfg = S.cfg || {}, picked = {};
+    var A = C.about, cfg = S.cfg || {}, picked = { education: '' };   // always sent, so the server knows the form asked it
     var needJoin = cfg.join_required && !S.join;
     setActs({
       chip: function (el) {
@@ -511,8 +515,11 @@
   var R = null;     // current rater
   function rater(mode, items, onDone, startIdx) {
     var saved = mode === 'main' || mode === 'retry' ? store.get('pr:' + mode + ':' + S.token) : null;
-    R = { mode: mode, items: items, onDone: onDone, idx: 0, ans: [], t0: 0, acc: 0 };
-    if (saved && saved.ans && saved.ans.length) { R.ans = saved.ans; R.idx = Math.min(saved.ans.length, items.length - 1); }
+    R = { mode: mode, items: items, onDone: onDone, idx: 0, ans: [], t0: 0, acc: 0, closed: {} };
+    if (saved && saved.ans && saved.ans.length) {
+      R.ans = saved.ans; R.idx = Math.min(saved.ans.length, items.length - 1);
+      R.ans.forEach(function (x, i) { if (x && x.f && x.s && i !== R.idx) R.closed[i] = true; });
+    }
     if (mode === 'rate') {
       R.ans = items.map(function (it) { return S.local[it.code] || null; });
       R.idx = startIdx || 0;
@@ -520,6 +527,11 @@
     showItem();
   }
   function feedbackMode() { return R && R.mode !== 'rate'; }
+  /* Try-it and practice show the right answer as soon as both answers are given, so an answer there is final. Going back shows it
+     again with its explanation (review); the time of a question stops once it is answered and left, so a review adds none. */
+  function leave() { var a = R.ans[R.idx]; if (feedbackMode() && a && a.f && a.s) R.closed[R.idx] = true; }
+  function clockOn() { return document.visibilityState !== 'hidden' && !(feedbackMode() && R.closed[R.idx]); }
+  function prev() { if (R && R.idx > 0) { tick(); leave(); R.idx--; showItem(); } }
   function curAns() {
     var a = R.ans[R.idx];
     if (!a) { a = { f: '', s: '', note: '', ms: 0 }; R.ans[R.idx] = a; if (R.mode === 'rate') S.local[R.items[R.idx].code] = a; }
@@ -533,13 +545,14 @@
   }
   document.addEventListener('visibilitychange', function () {
     if (!R) return;
-    if (document.visibilityState === 'hidden') { tick(); R.t0 = 0; } else R.t0 = Date.now();
+    if (document.visibilityState === 'hidden') { tick(); R.t0 = 0; } else R.t0 = clockOn() ? Date.now() : 0;
   });
   function showItem() {
     var it = R.items[R.idx], n = R.items.length, a = R.ans[R.idx] || { f: '', s: '', note: '' }, X = C.rate;
     var same = R.shown === R.idx;      // a re-draw of the same question: no animation, no jump to the top
     R.shown = R.idx;
     var locked = feedbackMode() && a.f && a.s;
+    var review = feedbackMode() && R.closed[R.idx];
     var title = R.mode === 'tryit' ? C.tryit.title : (R.mode === 'rate' ? '' : C.practice.introTitle);
     var done = R.ans.filter(function (x) { return x && (x.skip || (x.f && x.s)); }).length;
     var btn = function (o, field) {
@@ -557,19 +570,20 @@
     var last = R.idx === n - 1;
     var canNext = a.skip || (a.f && a.s);
     var foot = '<div class="rate-foot">' +
-      (R.idx > 0 && R.mode === 'rate' ? '<button class="btn ghost" data-act="prev">' + esc(X.back) + '</button>' : '') +
+      (R.idx > 0 ? '<button class="btn ghost" data-act="prev">' + esc(X.back) + '</button>' : '') +
       (R.mode === 'rate' && !a.skip ? '<button class="btn link" data-act="skip">' + esc(X.skip) + '</button>' : '') +
       (R.mode === 'rate' ? '<button class="btn link" data-act="note">' + esc(X.note) + '</button>' : '') +
       '<span class="spacer"></span>' +
       '<button class="btn primary" data-act="next"' + (canNext ? '' : ' disabled') + '>' + esc(last ? (R.mode === 'rate' ? X.finish : C.tutorial.next) : X.next) + '</button></div>';
     setActs({
-      pick: pick, next: next, prev: function () { if (R && R.idx > 0) { tick(); R.idx--; showItem(); } },
+      pick: pick, next: next, prev: prev,
       skip: function () { if (!R) return; tick(); var x = curAns(); x.skip = true; x.f = ''; x.s = ''; enqueue(R.items[R.idx].code); next(); },
       note: function () { var w = document.getElementById('notewrap'); w.classList.toggle('hidden'); if (!w.classList.contains('hidden')) document.getElementById('note').focus(); },
       guide: openGuide
     });
     page((title ? '<h2 style="margin:14px 0 0">' + esc(title) + '</h2>' : '') +
-      '<div class="rate-head"><div class="bar" aria-hidden="true"><b style="width:' + Math.round(100 * done / n) + '%"></b></div><span class="count">' +
+      '<div class="rate-head">' + (R.idx > 0 ? '<button class="btn ghost back-top" data-act="prev" aria-label="' + esc(X.prevAria) + '">→ ' + esc(X.back) + '</button>' : '') +
+      '<div class="bar" aria-hidden="true"><b style="width:' + Math.round(100 * done / n) + '%"></b></div><span class="count">' +
       esc(fill(X.of, { i: fa(R.idx + 1), n: fa(n) })) + '</span></div>' +
       '<div class="card qcard"><p class="qtext" lang="fa">' + esc(it.q) + '</p>' +
       '<div class="group" role="group" aria-label="' + esc(X.formality) + '"><div class="group-label"><span>' + esc(X.formality) + '</span>' +
@@ -577,12 +591,13 @@
       '<div class="choices f">' + X.fOpts.map(function (o) { return btn(o, 'f'); }).join('') + '</div></div>' +
       '<div class="group" role="group" aria-label="' + esc(X.standalone) + '"><div class="group-label"><span>' + esc(X.standalone) + '</span></div>' +
       '<div class="choices s">' + X.sOpts.map(function (o) { return btn(o, 's'); }).join('') + '</div></div>' + fb +
+      (review ? '<p class="hint small">' + esc(X.reviewing) + '</p>' : '') +
       (a.skip ? '<p class="hint">' + esc(X.skipped) + '</p>' : '') +
       (R.mode === 'rate' ? '<div id="notewrap" class="notewrap' + (a.note ? '' : ' hidden') + '"><textarea id="note" class="input" maxlength="500" placeholder="' + esc(X.notePh) + '">' + esc(a.note || '') + '</textarea></div>' : '') +
       foot + '</div>', { menu: true, anim: !same, keepScroll: same });
     var note = document.getElementById('note');
     if (note) note.addEventListener('change', function () { curAns().note = note.value.trim().slice(0, 500); if (curAns().f && curAns().s) enqueue(R.items[R.idx].code); });
-    R.t0 = document.visibilityState === 'hidden' ? 0 : Date.now();
+    R.t0 = clockOn() ? Date.now() : 0;
     if (R.mode === 'main' || R.mode === 'retry') store.set('pr:' + R.mode + ':' + S.token, { ans: R.ans });
   }
   function pick(el) {
@@ -606,6 +621,7 @@
     var a = R.ans[R.idx];
     if (!a || !(a.skip || (a.f && a.s))) return;
     tick();
+    leave();
     if (R.mode === 'rate') {
       var nt = document.getElementById('note');
       if (nt && nt.value.trim() !== (a.note || '')) { a.note = nt.value.trim().slice(0, 500); if (!a.skip) enqueue(R.items[R.idx].code); }
@@ -637,7 +653,9 @@
   /* ------------------------------------------------------------ home and batches */
   function home(msg) {
     R = null;
+    S.guide = null;
     var H = C.home, st = S.st || {}, my = st.my || { rated: 0 }, pr = st.progress || { percent: 0, volunteers: 0 };
+    var w = st.writing || {}, on = [!st.complete, !!w.open, !!w.checking];     // which stages of the journey are open now
     var b = st.open_batch;
     var stateMsg = '';
     if (st.status === 'withdrawn') stateMsg = '<div class="state">' + esc(H.withdrawn) + '</div>';
@@ -654,7 +672,7 @@
         : '<button class="btn primary big block" data-act="work">' + esc(H.start) + '<span class="sub">' + esc(H.startSub) + '</span></button>';
     }
     var pct = Math.max(0, Math.min(100, pr.percent || 0)), circ = 2 * Math.PI * 46;
-    setActs({ work: startWork });
+    setActs(Object.assign({ work: startWork }, eduActs(), WR ? WR.acts() : {}));
     page('<div class="card"><div class="hello"><div class="ring" aria-label="' + fa(pct) + '%"><svg viewBox="0 0 112 112"><defs><linearGradient id="rg" x1="0" x2="1">' +
       '<stop offset="0" stop-color="#0E7C7B"/><stop offset="1" stop-color="#E3A42B"/></linearGradient></defs>' +
       '<circle class="bg" cx="56" cy="56" r="46" fill="none" stroke-width="10"/><circle class="fg" cx="56" cy="56" r="46" fill="none" stroke-width="10" stroke-dasharray="' +
@@ -663,9 +681,46 @@
       '<div class="mini">' + fa(pct) + '٪ ' + esc(H.progress) + '</div><div class="mini">' + esc(fill(H.volunteers, { n: fa(pr.volunteers || 0) })) + '</div></div></div></div>' +
       (stateMsg ? '<div class="card tight">' + stateMsg + '</div>' : '') +
       (main ? '<div class="stack">' + main + '<p class="hint center small">' + esc(H.tip) + '</p></div>' : '') +
+      (st.ask_education && st.status === 'active' ? eduCard() : '') +
+      (WR ? WR.homeCards(st) : '') +
       '<div class="card"><h3>' + esc(C.landing.journeyTitle) + '</h3><ol class="journey">' + C.landing.journey.map(function (j, i) {
-        return '<li class="' + (i === 0 ? 'now' : '') + '"><span class="dot">' + fa(i + 1) + '</span><b>' + esc(j.title) + '</b><span class="badge">' + esc(j.badge) + '</span></li>';
+        var badge = on[i] ? C.stages.now : (i === 0 ? C.stages.done : j.badge);
+        return '<li class="' + (on[i] ? 'now' : '') + '"><span class="dot">' + fa(i + 1) + '</span><b>' + esc(j.title) + '</b><span class="badge">' + esc(badge) + '</span></li>';
       }).join('') + '</ol></div>');
+  }
+  /* The one later profile question (server 1.2.0): education, for people who registered before it was asked. Optional; one
+     answer or "prefer not to say" and it is not asked again. */
+  function eduCard() {
+    var H = C.home, f = C.about.fields.filter(function (x) { return x.id === 'education'; })[0];
+    return '<div class="card stack" id="edu"><h3 style="margin:0">' + esc(H.eduTitle) + '</h3><p class="muted small" style="margin:0">' + esc(H.eduText) + '</p>' +
+      '<div class="field"><label>' + esc(f.label) + '</label><div class="chips" role="group">' + f.options.map(function (o) {
+        return '<button type="button" class="chip" aria-pressed="false" data-act="eduPick" data-v="' + esc(o[0]) + '">' + esc(o[1]) + '</button>';
+      }).join('') + '</div></div><p id="eduErr" class="err" role="alert"></p><div class="row">' +
+      '<button class="btn primary" data-act="eduSave" disabled>' + esc(H.eduSave) + '</button>' +
+      '<button class="btn link" data-act="eduNo">' + esc(C.about.none) + '</button></div></div>';
+  }
+  function eduActs() {
+    var picked = '';
+    function send(v, btn) {
+      var err = document.getElementById('eduErr');
+      [].forEach.call(document.querySelectorAll('#edu button'), function (b) { b.disabled = true; });
+      if (err) err.textContent = '';
+      api('profile', { education: v }).then(function (r) { S.st = r; toast(C.home.eduThanks); home(); }, function (e) {
+        [].forEach.call(document.querySelectorAll('#edu button'), function (b) { b.disabled = false; });
+        var save = document.querySelector('[data-act="eduSave"]');
+        if (save) save.disabled = !picked;
+        if (err) err.textContent = errText(e);
+      });
+    }
+    return {
+      eduPick: function (el) {
+        picked = picked === el.getAttribute('data-v') ? '' : el.getAttribute('data-v');
+        [].forEach.call(document.querySelectorAll('[data-act="eduPick"]'), function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-v') === picked)); });
+        document.querySelector('[data-act="eduSave"]').disabled = !picked;
+      },
+      eduSave: function (btn) { if (picked) send(picked, btn); },
+      eduNo: function (btn) { send('na', btn); }
+    };
   }
   function startWork(btn) {
     if (btn) btn.disabled = true;
@@ -735,7 +790,10 @@
   }
   function closeModal() { var m = document.querySelector('.modal-back'); if (m) m.parentNode.removeChild(m); }
   function head(title) { return '<div class="modal-head"><h2 style="margin:0">' + esc(title) + '</h2><button class="icon-btn" data-m="close" aria-label="' + esc(C.menu.close) + '">' + icon('x') + '</button></div>'; }
-  function openGuide() { modal(head(C.menu.guide) + wrapTables(C.guideHtml), { close: closeModal }); }
+  function openGuide() {
+    if (S.guide) return S.guide();          // the writing stage's screens show their own guide
+    modal(head(C.menu.guide) + wrapTables(C.guideHtml), { close: closeModal });
+  }
   function openMenu() {
     var M = C.menu, cfg = S.cfg || {};
     var inBatch = R && R.mode === 'rate' && S.batch;
@@ -796,6 +854,13 @@
     var d = [APP_V, e.message, e.filename, e.lineno, e.colno, navigator.userAgent].join(' | ');
     api('clientError', { detail: d }, 1).catch(function () { return null; });
   });
+
+  /* ------------------------------------------------------------ the writing stage (writing.js, DR-21) */
+  WR = window.HS_WRITING ? window.HS_WRITING({
+    S: S, C: C, api: api, page: page, setActs: setActs, esc: esc, fill: fill, fa: fa, toast: toast, modal: modal, closeModal: closeModal,
+    head: head, confirmBox: confirmBox, errText: errText, loading: loading, failScreen: failScreen, home: home, store: store, wait: wait,
+    wrapTables: wrapTables, paintSync: paintSync, stopRater: function () { R = null; }
+  }) : null;
 
   window.HS_DEBUG = { state: S, version: APP_V };
   boot();
