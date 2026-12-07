@@ -4,7 +4,7 @@
   var CFG = window.HS_CONFIG || {};
   var C = window.HS_CONTENT;
   var PR = window.HS_PRACTICE;
-  var APP_V = CFG.appVersion || '1.1.4';
+  var APP_V = CFG.appVersion || '1.1.5';
   var GUIDE_V = CFG.guideVersion || '';
   var GAS = CFG.mode === 'gas';
   var app = document.getElementById('app');
@@ -434,6 +434,7 @@
       copyLink: function () { copy(link).then(function () { toast(K.copied); }); },
       next: function () {
         if (!document.getElementById('saved').checked) { document.getElementById('saved').focus(); toast(K.saved); return; }
+        loading();      // the server takes a few seconds; without this the button looks dead
         api('hello').then(function (st) { S.st = st; tutorial(0); }, function () { S.st = { stage: 'tutorial', status: 'active' }; tutorial(0); });
       }
     });
@@ -495,21 +496,29 @@
         esc(C.rate.standalone) + '</div></div><p class="muted">' + esc(fill(P.passText, nums)) + '</p><button class="btn primary block" data-act="go">' + esc(P.toHome) + '</button></div>');
       return;
     }
-    if (set === 'retry' || r.state.stage === 'practice_failed') return finalFail();
-    var lab = function (opts, v) { var o = opts.filter(function (x) { return x.v === v; })[0]; return o ? o.t : v; };
-    var wrong = items.map(function (it, i) { return { it: it, a: answers[i] }; }).filter(function (x) { return x.a.f !== x.it.f || x.a.s !== x.it.s; });
-    var list = wrong.map(function (x) {
-      return '<li><div class="q">' + esc(x.it.q) + '</div><div class="small">' + esc(P.yours) + ': ' + esc(lab(C.rate.fOpts, x.a.f)) + '، ' + esc(lab(C.rate.sOpts, x.a.s)) + '</div>' +
-        '<div class="small"><b>' + esc(P.right) + ':</b> ' + esc(lab(C.rate.fOpts, x.it.f)) + '، ' + esc(lab(C.rate.sOpts, x.it.s)) + '</div><div class="small muted">' + esc(x.it.why) + '</div></li>';
-    }).join('');
+    var list = reviewList(items, answers);
+    if (set === 'retry' || r.state.stage === 'practice_failed') return finalFail(fill(P.passText, nums), list);
     setActs({ retry: function () { practiceIntro('retry'); }, guide: openGuide });
     page('<div class="card stack"><h2>' + esc(P.fail) + '</h2><p>' + esc(fill(P.failText, nums)) + '</p><h3>' + esc(P.review) + '</h3><ul class="review">' + list + '</ul>' +
       '<button class="btn primary block" data-act="retry">' + esc(P.toRetry) + '</button><button class="btn link" data-act="guide">' + esc(C.menu.guide) + '</button></div>');
   }
-  function finalFail() {
+  /* The questions answered differently from the guide, with the guide's answer and the reason. */
+  function reviewList(items, answers) {
     var P = C.practice;
-    setActs();
-    page('<div class="card stack center"><h2>' + esc(P.finalFail) + '</h2><p>' + esc(P.finalFailText) + '</p></div>');
+    var lab = function (opts, v) { var o = opts.filter(function (x) { return x.v === v; })[0]; return o ? o.t : v; };
+    var wrong = items.map(function (it, i) { return { it: it, a: answers[i] }; }).filter(function (x) { return x.a.f !== x.it.f || x.a.s !== x.it.s; });
+    return wrong.map(function (x) {
+      return '<li><div class="q">' + esc(x.it.q) + '</div><div class="small">' + esc(P.yours) + ': ' + esc(lab(C.rate.fOpts, x.a.f)) + '، ' + esc(lab(C.rate.sOpts, x.a.s)) + '</div>' +
+        '<div class="small"><b>' + esc(P.right) + ':</b> ' + esc(lab(C.rate.fOpts, x.it.f)) + '، ' + esc(lab(C.rate.sOpts, x.it.s)) + '</div><div class="small muted">' + esc(x.it.why) + '</div></li>';
+    }).join('');
+  }
+  /* After the second practice. Straight after it, the score and the review are shown; after a reload only the thanks. */
+  function finalFail(score, list) {
+    var P = C.practice;
+    setActs({ guide: openGuide });
+    page('<div class="card stack"><h2 class="center">' + esc(P.finalFail) + '</h2>' + (score ? '<p class="muted">' + esc(score) + '</p>' : '') +
+      '<p>' + esc(P.finalFailText) + '</p>' + (list ? '<h3>' + esc(P.review) + '</h3><ul class="review">' + list + '</ul>' +
+      '<button class="btn link" data-act="guide">' + esc(C.menu.guide) + '</button>' : '') + '</div>');
   }
 
   /* ------------------------------------------------------------ the rating screen (try-it, practice, real batches) */
@@ -588,7 +597,7 @@
       esc(fill(X.of, { i: fa(R.idx + 1), n: fa(n) })) + '</span></div>' +
       '<div class="card qcard"><p class="qtext" lang="fa">' + esc(it.q) + '</p>' +
       '<div class="group" role="group" aria-label="' + esc(X.formality) + '"><div class="group-label"><span>' + esc(X.formality) + '</span>' +
-      (feedbackMode() ? '' : '<button class="btn link small" style="min-height:0;padding:0" data-act="guide">' + esc(C.menu.guide) + '</button>') + '</div>' +
+      '<button class="btn link small" style="min-height:0;padding:0" data-act="guide">' + esc(C.menu.guide) + '</button></div>' +
       '<div class="choices f">' + X.fOpts.map(function (o) { return btn(o, 'f'); }).join('') + '</div></div>' +
       '<div class="group" role="group" aria-label="' + esc(X.standalone) + '"><div class="group-label"><span>' + esc(X.standalone) + '</span></div>' +
       '<div class="choices s">' + X.sOpts.map(function (o) { return btn(o, 's'); }).join('') + '</div></div>' + fb +
