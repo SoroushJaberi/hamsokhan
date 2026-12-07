@@ -487,7 +487,7 @@ window.HS_WRITING = function (K) {
       '<span class="wlabel">' + esc(W.session.original) + '</span><p class="qtext">' + esc(r.original) + '</p>' + vbadge(r.version) +
       '<span class="wlabel">' + esc(X.yours) + '</span><div class="old">' + esc(r.text) + '</div>' +
       '<div class="reasons"><b>' + esc(X.why) + '</b><ul>' + reasons + '</ul></div>' +
-      '<label class="wlabel" for="wt">' + esc(W.session.write) + ' · ' + esc(due) + '</label>' +
+      '<label class="wlabel" for="wt">' + esc(W.session.write) + '، ' + esc(due) + '</label>' +
       '<textarea id="wt" class="input wtext" lang="fa" dir="rtl" maxlength="400" autocomplete="off" autocapitalize="off" placeholder="' + esc(X.ph) + '">' + esc(d.text) + '</textarea>' +
       '<p id="err" class="err" role="alert"></p><div class="rate-foot">' +
       (i > 0 ? '<button class="btn ghost" data-act="prev">' + esc(W.session.prev) + '</button>' : '') +

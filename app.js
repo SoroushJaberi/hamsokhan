@@ -4,7 +4,7 @@
   var CFG = window.HS_CONFIG || {};
   var C = window.HS_CONTENT;
   var PR = window.HS_PRACTICE;
-  var APP_V = CFG.appVersion || '1.1.0';
+  var APP_V = CFG.appVersion || '1.1.2';
   var GUIDE_V = CFG.guideVersion || '';
   var GAS = CFG.mode === 'gas';
   var app = document.getElementById('app');
@@ -450,6 +450,7 @@
     var T = C.tutorial, n = T.steps.length;
     i = Math.max(0, Math.min(n - 1, i || 0));
     store.set('tut:' + S.token, i);
+    seenGuide();
     setActs({
       next: function () { tutorial(i + 1); },
       back: function () { tutorial(i - 1); },
@@ -672,7 +673,9 @@
         : '<button class="btn primary big block" data-act="work">' + esc(H.start) + '<span class="sub">' + esc(H.startSub) + '</span></button>';
     }
     var pct = Math.max(0, Math.min(100, pr.percent || 0)), circ = 2 * Math.PI * 46;
-    setActs(Object.assign({ work: startWork }, eduActs(), WR ? WR.acts() : {}));
+    var guideNew = canWork && GUIDE_V && store.get('gv:' + S.token) !== GUIDE_V;   // guide-fa-web-v2: rated under an older guide
+    setActs(Object.assign({ work: startWork, gnOpen: function () { seenGuide(); home(); openGuide(); }, gnOk: function () { seenGuide(); home(); } },
+      eduActs(), WR ? WR.acts() : {}));
     page('<div class="card"><div class="hello"><div class="ring" aria-label="' + fa(pct) + '%"><svg viewBox="0 0 112 112"><defs><linearGradient id="rg" x1="0" x2="1">' +
       '<stop offset="0" stop-color="#0E7C7B"/><stop offset="1" stop-color="#E3A42B"/></linearGradient></defs>' +
       '<circle class="bg" cx="56" cy="56" r="46" fill="none" stroke-width="10"/><circle class="fg" cx="56" cy="56" r="46" fill="none" stroke-width="10" stroke-dasharray="' +
@@ -681,6 +684,8 @@
       '<div class="mini">' + fa(pct) + '٪ ' + esc(H.progress) + '</div><div class="mini">' + esc(fill(H.volunteers, { n: fa(pr.volunteers || 0) })) + '</div></div></div></div>' +
       (stateMsg ? '<div class="card tight">' + stateMsg + '</div>' : '') +
       (main ? '<div class="stack">' + main + '<p class="hint center small">' + esc(H.tip) + '</p></div>' : '') +
+      (guideNew ? '<div class="card stack" id="gnew"><h3 style="margin:0">' + esc(H.guideNewTitle) + '</h3><p class="small" style="margin:0">' + esc(H.guideNewText) + '</p>' +
+        '<div class="row"><button class="btn primary" data-act="gnOpen">' + esc(H.guideNewOpen) + '</button><button class="btn link" data-act="gnOk">' + esc(H.guideNewOk) + '</button></div></div>' : '') +
       (st.ask_education && st.status === 'active' ? eduCard() : '') +
       (WR ? WR.homeCards(st) : '') +
       '<div class="card"><h3>' + esc(C.landing.journeyTitle) + '</h3><ol class="journey">' + C.landing.journey.map(function (j, i) {
@@ -688,6 +693,9 @@
         return '<li class="' + (on[i] ? 'now' : '') + '"><span class="dot">' + fa(i + 1) + '</span><b>' + esc(j.title) + '</b><span class="badge">' + esc(badge) + '</span></li>';
       }).join('') + '</ol></div>');
   }
+  /* App 1.1.2: people who passed the practice under an older guide see one card about the clarified guide until they open it or
+     dismiss it; the tutorial marks the current guide as seen, so new people never see the card. Stored per person on this device. */
+  function seenGuide() { store.set('gv:' + S.token, GUIDE_V); }
   /* The one later profile question (server 1.2.0): education, for people who registered before it was asked. Optional; one
      answer or "prefer not to say" and it is not asked again. */
   function eduCard() {
