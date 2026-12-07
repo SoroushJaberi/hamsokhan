@@ -4,7 +4,7 @@
   var CFG = window.HS_CONFIG || {};
   var C = window.HS_CONTENT;
   var PR = window.HS_PRACTICE;
-  var APP_V = CFG.appVersion || '1.1.2';
+  var APP_V = CFG.appVersion || '1.1.3';
   var GUIDE_V = CFG.guideVersion || '';
   var GAS = CFG.mode === 'gas';
   var app = document.getElementById('app');
@@ -673,7 +673,7 @@
         : '<button class="btn primary big block" data-act="work">' + esc(H.start) + '<span class="sub">' + esc(H.startSub) + '</span></button>';
     }
     var pct = Math.max(0, Math.min(100, pr.percent || 0)), circ = 2 * Math.PI * 46;
-    var guideNew = canWork && GUIDE_V && store.get('gv:' + S.token) !== GUIDE_V;   // guide-fa-web-v2: rated under an older guide
+    var guideNew = canWork && GUIDE_V && store.get('gv:' + S.token) !== GUIDE_V;   // rated under an older guide (v1 or v2)
     setActs(Object.assign({ work: startWork, gnOpen: function () { seenGuide(); home(); openGuide(); }, gnOk: function () { seenGuide(); home(); } },
       eduActs(), WR ? WR.acts() : {}));
     page('<div class="card"><div class="hello"><div class="ring" aria-label="' + fa(pct) + '%"><svg viewBox="0 0 112 112"><defs><linearGradient id="rg" x1="0" x2="1">' +
