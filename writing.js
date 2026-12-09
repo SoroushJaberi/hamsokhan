@@ -534,17 +534,19 @@ window.HS_WRITING = function (K) {
   function g2Complete(a) { return !!(a && (a.remote || (a.register && a.naturalness && a.meaning && (a.meaning === 'S' || a.reason)))); }
   /** The form for one rewrite. With `expect` (the try-it), the answer is compared with the guide once it is complete. */
   function g2Form(u, a, expect) {
+    // DR-26 (2026-12-09): a colloquial text (expected 3) is on target with 2 or 3, as the server's G2 rule
+    var regOk = function (v) { return !!expect && (expect.register === '3' ? (v === '2' || v === '3') : v === expect.register); };
     var choice = function (field, v, label, extra) {
       var sel = a[field] === v, cls = 'choice';
       if (expect && g2Complete(a) && field !== 'naturalness' && field !== 'reason') {
-        var right = expect[field] === v;
+        var right = expect[field] === v || (field === 'register' && sel && regOk(v));
         if (right) cls += ' right'; else if (sel) cls += ' wrong';
       }
       return '<button class="' + cls + '" aria-pressed="' + sel + '" data-act="pick" data-f="' + field + '" data-v="' + v + '"' + (extra || '') + '>' + label + '</button>';
     };
     var fb = '';
     if (expect && g2Complete(a)) {
-      var ok = a.register === expect.register && a.meaning === expect.meaning && (expect.meaning === 'S' || a.reason === expect.reason);
+      var ok = regOk(a.register) && a.meaning === expect.meaning && (expect.meaning === 'S' || a.reason === expect.reason);
       var rl = C.rate.fOpts.filter(function (o) { return o.v === expect.register; })[0].t;
       var ml = G2.mOpts.filter(function (o) { return o.v === expect.meaning; })[0].t;
       fb = '<div class="feedback ' + (ok ? 'ok' : 'no') + '" role="status"><b>' + esc(ok ? C.rate.correct : C.rate.wrong) + '</b>' +
