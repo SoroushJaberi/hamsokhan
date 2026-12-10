@@ -4,7 +4,7 @@
   var CFG = window.HS_CONFIG || {};
   var C = window.HS_CONTENT;
   var PR = window.HS_PRACTICE;
-  var APP_V = CFG.appVersion || '1.1.7';
+  var APP_V = CFG.appVersion || '1.1.8';
   var GUIDE_V = CFG.guideVersion || '';
   var GAS = CFG.mode === 'gas';
   var app = document.getElementById('app');
@@ -696,7 +696,9 @@
       '<stop offset="0" stop-color="#0E7C7B"/><stop offset="1" stop-color="#E3A42B"/></linearGradient></defs>' +
       '<circle class="bg" cx="56" cy="56" r="46" fill="none" stroke-width="10"/><circle class="fg" cx="56" cy="56" r="46" fill="none" stroke-width="10" stroke-dasharray="' +
       circ.toFixed(1) + '" stroke-dashoffset="' + (circ * (1 - pct / 100)).toFixed(1) + '"/></svg><span>' + fa(pct) + '٪</span></div>' +
-      '<div><h2 style="margin:0">' + esc(H.hello) + '</h2><div class="stat">' + esc(my.rated ? fill(H.rated, { n: fa(my.rated) }) : H.ratedNone) + '</div>' +
+      '<div><h2 style="margin:0">' + esc(H.hello) + '</h2>' +
+      // 1.1.8: someone who joined for the writing stage has nothing to rate; «no question rated yet» would only confuse them
+      (my.rated || !(st.complete && (w.open || w.checking)) ? '<div class="stat">' + esc(my.rated ? fill(H.rated, { n: fa(my.rated) }) : H.ratedNone) + '</div>' : '') +
       '<div class="mini">' + fa(pct) + '٪ ' + esc(H.progress) + '</div><div class="mini">' + esc(fill(H.volunteers, { n: fa(pr.volunteers || 0) })) + '</div></div></div></div>' +
       (stateMsg ? '<div class="card tight">' + stateMsg + '</div>' : '') +
       (main ? '<div class="stack">' + main + '<p class="hint center small">' + esc(H.tip) + '</p></div>' : '') +

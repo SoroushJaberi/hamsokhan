@@ -267,6 +267,12 @@ window.HS_WRITING = function (K) {
       '<div class="row"><button class="btn primary grow" data-act="next">' + esc(X.next) + '</button><button class="btn ghost" data-act="back">' + esc(C.resume.back) + '</button></div></div>');
     document.getElementById('wk_thanks').addEventListener('change', function (e) { document.getElementById('wk_name').classList.toggle('hidden', !e.target.checked); });
   }
+  /* Same words as the original, whatever the order, spacing or half-spaces: the server's same_as_original check, simplified. */
+  function sameWords(a, b) {
+    var w = function (s) { return String(s).replace(/[\u200c\u200f\u200e]/g, '').replace(/[؟?،,.!«»"':؛;()]/g, ' ').trim().split(/\s+/).sort().join(' '); };
+    var flat = function (s) { return String(s).replace(/[\s\u200c\u200f\u200e؟?،,.!«»"':؛;()]/g, ''); };
+    return w(a) === w(b) || flat(a) === flat(b);      // reordered words, or only spaces and half-spaces changed
+  }
   function practiceIntro() {
     guideFor(W.guideHtml, W.card.title);
     acts({ start: function () { practiceItem(); } });
@@ -286,6 +292,7 @@ window.HS_WRITING = function (K) {
         if (!t) { document.getElementById('err').textContent = C.errors.empty; return; }
         a.text = t;
         a.shown = true;
+        a.same = sameWords(t, it.original);           // 1.1.8: the session would refuse this text; say so here already
         save();
         practiceItem();
       },
@@ -298,7 +305,7 @@ window.HS_WRITING = function (K) {
     });
     var model = '';
     if (a.shown) {
-      model = '<div class="model good"><b>' + esc(P.good) + '</b><ul>' + it.good.map(function (g) { return '<li>' + esc(g) + '</li>'; }).join('') + '</ul></div>' +
+      model = (a.same ? '<p class="err" role="alert">' + esc(C.errors.same_as_original) + '</p>' : '') + '<div class="model good"><b>' + esc(P.good) + '</b><ul>' + it.good.map(function (g) { return '<li>' + esc(g) + '</li>'; }).join('') + '</ul></div>' +
         '<div class="model bad"><b>' + esc(P.bad) + '</b><p>' + esc(it.bad) + '</p><p class="small muted">' + esc(it.why) + '</p></div>' +
         '<div class="model"><b>' + esc(P.selfTitle) + '</b><ul class="selfcheck">' + P.self.map(function (s) { return '<li>' + esc(s) + '</li>'; }).join('') + '</ul></div>';
     }
@@ -346,6 +353,7 @@ window.HS_WRITING = function (K) {
   }
   function unsaved(sv, it) { var d = getDraft(draftKey(sv, it)); return !it.text || (d && d.text.trim() !== it.text); }
   function sessionItem(sv, i) {
+    if (!sv.items.length) return goHome();      // 1.1.8: nothing left to write in this session
     var X = W.session, n = sv.items.length;
     i = Math.max(0, Math.min(n - 1, i));
     var it = sv.items[i], dk = draftKey(sv, it), d = getDraft(dk) || { text: it.text || '', typing: blankTyping() }, ta = null, tr = null;
@@ -366,21 +374,26 @@ window.HS_WRITING = function (K) {
         if (!text) { err.textContent = C.errors.empty; return; }
         if (text === it.text) return advance();
         btn.disabled = true;
+        var label = btn.textContent;
+        btn.textContent = X.saving;
         api('wSubmit', { session_id: sv.session_id, item_id: it.item_id, version: it.version, text: text, edit: it.edit + 1, typing: typing(d.typing), t: new Date().toISOString() })
           .then(function () { it.text = text; it.edit = it.edit + 1; d.text = text; setDraft(dk, d); advance(); },
-            function (e) { btn.disabled = false; err.innerHTML = errHtml(e, it.original); });
+            function (e) { btn.disabled = false; btn.textContent = label; err.innerHTML = errHtml(e, it.original); });
       },
       prev: function () { keep(); sessionItem(sv, i - 1); },
       list: function () { keep(); passSummary(sv); },
       decline: function () {
         keep();
         K.confirmBox(X.declineQ, X.declineYes, function () {
+          var busy = [].slice.call(document.querySelectorAll('main button'));     // 1.1.8: no second tap while the server answers
+          busy.forEach(function (x) { x.disabled = true; });
+          toast(X.saving);
           api('wDecline', { session_id: sv.session_id, item_id: it.item_id }).then(function (r) {
             S.st = r.state;
             dropDrafts(dk);
             if (!r.session.items.length) return goHome();
             sessionItem(r.session, Math.min(i, r.session.items.length - 1));
-          }, function (e) { toast(K.errText(e)); });
+          }, function (e) { busy.forEach(function (x) { x.disabled = false; }); toast(K.errText(e)); });
         });
       }
     });
