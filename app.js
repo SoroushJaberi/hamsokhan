@@ -4,7 +4,7 @@
   var CFG = window.HS_CONFIG || {};
   var C = window.HS_CONTENT;
   var PR = window.HS_PRACTICE;
-  var APP_V = CFG.appVersion || '1.1.6';
+  var APP_V = CFG.appVersion || '1.1.7';
   var GUIDE_V = CFG.guideVersion || '';
   var GAS = CFG.mode === 'gas';
   var app = document.getElementById('app');
@@ -312,14 +312,17 @@
       resume: function () { resume(); }
     });
     var cards = L.cards.map(function (c) { return '<div class="feature">' + icon(c.icon) + '<div><b>' + esc(c.title) + '</b><span>' + esc(c.text) + '</span></div></div>'; }).join('');
+    // App 1.1.7: the public page states which stage is open now (L.journeyState: done / now / soon), set per stage in content.js
+    var stt = L.journeyState || ['now', 'soon', 'soon'];
     var journey = L.journey.map(function (j, i) {
-      return '<li class="' + (i === 0 ? 'now' : '') + '"><span class="dot">' + fa(i + 1) + '</span><b>' + esc(j.title) + '</b><span class="badge">' + esc(j.badge) +
+      var s = stt[i] || 'soon';
+      return '<li class="' + (s === 'now' ? 'now' : '') + '"><span class="dot">' + fa(i + 1) + '</span><b>' + esc(j.title) + '</b><span class="badge">' + esc(C.stages[s]) +
         '</span><div class="muted small">' + esc(j.text) + '</div></li>';
     }).join('');
     var open = cfg.registration_open !== false;
     page('<section class="hero"><span class="logo">' + LOGO + '</span><h1>' + esc(C.brand) + '</h1><div class="tag">' + esc(C.tagline) + '</div>' +
       '<p class="lead">' + esc(L.lead) + '</p></section>' +
-      '<div class="features">' + cards + '</div>' +
+      '<div class="features">' + cards + '</div>' + (L.note ? '<p class="muted small" style="margin:0 0 6px">' + esc(L.note) + '</p>' : '') +
       '<div class="cta">' + (open ? '<button class="btn primary big" data-act="start">' + esc(L.start) + '</button>' : '<div class="state">' + esc(L.closed) + '</div>') +
       '<button class="btn ghost" data-act="resume">' + esc(L.resume) + '</button></div>' +
       '<div class="card"><h3>' + esc(L.journeyTitle) + '</h3><ol class="journey">' + journey + '</ol></div>' +
@@ -676,7 +679,7 @@
     else if (st.status === 'paused') stateMsg = '<div class="state bad">' + esc(H.paused) + '</div>';
     else if (st.status === 'excluded') stateMsg = '<div class="state">' + esc(H.excluded) + '</div>';
     else if (st.study_open === false) stateMsg = '<div class="state">' + esc(H.closed) + '</div>';
-    else if (st.complete && !b) stateMsg = '<div class="state good">' + esc(H.complete) + '</div>';
+    else if (st.complete && !b) stateMsg = '<div class="state good">' + esc((w.open || w.checking) && H.completeW ? H.completeW : H.complete) + '</div>';
     else if (st.cap && !b) stateMsg = '<div class="state good">' + esc(H.cap) + '</div>';
     else if (msg) stateMsg = '<div class="state' + (msg === H.none ? '' : ' good') + '">' + esc(msg) + '</div>';
     var canWork = st.status === 'active' && st.study_open !== false && st.stage === 'rating' && (b || (!st.complete && !st.cap));
