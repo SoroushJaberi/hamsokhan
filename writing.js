@@ -49,7 +49,8 @@ window.HS_WRITING = function (K) {
     function stop() { if (since) { rec.ms += Date.now() - since; since = 0; } }
     function vis() {
       if (!document.body.contains(ta)) { document.removeEventListener('visibilitychange', vis); return; }
-      if (document.visibilityState === 'hidden') stop(); else if (document.activeElement === ta) start();
+      // 1.1.9: the draft is stored when the page is hidden too, so its time survives if the phone closes the page in the background
+      if (document.visibilityState === 'hidden') { stop(); onText(ta.value); } else if (document.activeElement === ta) start();
     }
     function block(e) {
       e.preventDefault();
@@ -75,7 +76,7 @@ window.HS_WRITING = function (K) {
       var sum = win.reduce(function (t, x) { return t + x[1]; }, 0);
       if (sum > rec.max_cps) rec.max_cps = sum;
       prev = cur;
-      start();
+      if (since) { rec.ms += now - since; since = now; } else start();   // 1.1.9: the stored draft holds the time typed so far
       onText(cur);
     });
     return { flush: function () { if (since) { stop(); if (document.activeElement === ta) start(); } } };
@@ -171,10 +172,10 @@ window.HS_WRITING = function (K) {
   function checkStep(g, done) {
     if (g.block === 'checker_paused' || g.block === 'answerer_paused') return 'paused';
     if (g.block && g.block !== 'no_g2_tutorial' && g.block !== 'no_g1_tutorial') return 'blocked';
-    if (!g.tutorial) return 'tutorial';
     if (g.batch) return 'batch';
     if (g.cap_n && done >= g.cap_n) return 'cap';
-    if (!g.available) return 'none';
+    if (!g.available) return 'none';         // 1.1.9: before the tutorial, so nobody learns a task that has nothing for them yet
+    if (!g.tutorial) return 'tutorial';
     return 'start';
   }
   function checkCard(kind, g) {
