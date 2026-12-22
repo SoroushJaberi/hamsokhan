@@ -178,7 +178,7 @@ window.HS_WRITING = function (K) {
     if (!g.tutorial) return 'tutorial';
     return 'start';
   }
-  function checkCard(kind, g) {
+  function checkCard(kind, g, first) {
     var T = kind === 'g2' ? G2 : G1, X = T.card, done = kind === 'g2' ? g.rated : g.answered, step = checkStep(g, done), body = '';
     if (step === 'paused') body = note(X.paused, 'bad');
     else if (step === 'blocked') body = note(K.errText({ code: g.block }), 'bad');
@@ -190,7 +190,7 @@ window.HS_WRITING = function (K) {
     else if (step === 'none') body = note(X.none);
     else body = bigBtn(kind + 'Go', X.start, X.startSub);
     if (done) body += '<p class="hint small">' + esc(fill(X.done, { n: fa(done) })) + '</p>';
-    return task(X.title, X.text, body);
+    return task(X.title, X.text, (first ? '<p class="small needed">' + esc(X.needed) + '</p>' : '') + body);
   }
   function homeCards(st) {
     var w = st.writing;
@@ -199,9 +199,12 @@ window.HS_WRITING = function (K) {
     if (w.rewrites && w.rewrites.length) {
       out += task(fill(W.card.returned, { n: fa(w.rewrites.length) }), '', bigBtn('wRewrites', W.card.returnedGo, W.card.returnedSub), 'hot');
     }
+    // 1.2.0 (DR-29): while more texts wait for answers than for ratings, answer-finding comes first, if this person can do it now
+    var g1First = w.checking && w.g1 && w.first === 'g1' && ['tutorial', 'start', 'batch'].indexOf(checkStep(w.g1, w.g1.answered)) >= 0;
+    if (g1First) out += checkCard('g1', w.g1, true);
     if (w.open) out += writingCard(w);
     if (w.checking && w.g2) out += checkCard('g2', w.g2);
-    if (w.checking && w.g1) out += checkCard('g1', w.g1);
+    if (w.checking && w.g1 && !g1First) out += checkCard('g1', w.g1);
     return out;
   }
   function homeActs() {

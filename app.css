@@ -250,6 +250,7 @@ ol { list-style-type: persian; }      /* ۱، ۲، ۳ like the rest of the site 
 /* writing stage (DR-21) */
 .task h3 { margin-bottom: .2em; }
 .task .btn + .hint, .task .state + .hint { margin-top: 10px; }
+.task .needed { font-weight: 600; margin: .2em 0 .7em; }
 .task.hot { border-color: var(--saffron); box-shadow: 0 0 0 3px var(--saffron-soft), var(--shadow); }
 .wmeta { font-size: .85rem; color: var(--ink-2); }
 .wlabel { display: block; font-size: .85rem; color: var(--ink-3); font-weight: 500; margin: 14px 0 4px; }
